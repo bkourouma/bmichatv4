@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMI Chat Widget Demo</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        
+        h1 {
+            color: #3b82f6;
+            margin-bottom: 30px;
+            font-size: 2.5rem;
+        }
+        
+        .demo-button {
+            display: inline-block;
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: white;
+            padding: 16px 32px;
+            border-radius: 12px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 1.1rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+            border: none;
+            cursor: pointer;
+            margin: 20px 0;
+        }
+        
+        .demo-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(59, 130, 246, 0.4);
+        }
+        
+        .demo-button:active {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 BMI Chat Widget Demo</h1>
+        
+        <button class="demo-button" id="openChatButton">
+            💬 Tester le Chat avec Akissi
+        </button>
+    </div>
+
+    <!-- Script du widget BMI Chat -->
+    <script defer src="https://allianceconsultants.net/chat-widget.js"></script>
+    <script>
+        // Initialisation du widget avec configuration personnalisée
+        window.addEventListener('DOMContentLoaded', function() {
+            if (window.BMIWidget && typeof window.BMIWidget.init === 'function') {
+                window.BMIWidget.init({
+                    position: 'right',
+                    accentColor: '#3b82f6',
+                    companyName: 'BMI',
+                    assistantName: 'Akissi',
+                    welcomeMessage: 'Bonjour ! Je suis Marine, votre assistante BMI. Comment puis-je vous aider ?',
+                    apiUrl: 'https://bmi.engage-360.net/widget'
+                });
+
+                // Gérer le clic sur le bouton pour ouvrir le chat
+                const openChatButton = document.getElementById('openChatButton');
+                if (openChatButton) {
+                    openChatButton.addEventListener('click', function(event) {
+                        event.preventDefault();
+                        if (window.BMIWidget && typeof window.BMIWidget.open === 'function') {
+                            window.BMIWidget.open();
+                            this.textContent = '💬 Chat Ouvert !';
+                            this.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+                            setTimeout(() => {
+                                this.textContent = '💬 Tester le Chat avec Akissi';
+                                this.style.background = 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)';
+                            }, 2000);
+                        } else if (window.BMIWidget && typeof window.BMIWidget.openChat === 'function') {
+                            window.BMIWidget.openChat();
+                            this.textContent = '💬 Chat Ouvert !';
+                            this.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+                            setTimeout(() => {
+                                this.textContent = '💬 Tester le Chat avec Akissi';
+                                this.style.background = 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)';
+                            }, 2000);
+                        } else {
+                            console.error('Fonction open/openChat non disponible sur BMIWidget');
+                            this.textContent = '❌ Erreur: Widget non disponible';
+                            this.style.background = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
+                            setTimeout(() => {
+                                this.textContent = '💬 Tester le Chat avec Akissi';
+                                this.style.background = 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)';
+                            }, 3000);
+                        }
+                    });
+                }
+            } else {
+                const openChatButton = document.getElementById('openChatButton');
+                if (openChatButton) {
+                    openChatButton.disabled = true;
+                    openChatButton.textContent = '❌ Widget Non Disponible';
+                    openChatButton.style.opacity = '0.5';
+                    openChatButton.style.cursor = 'not-allowed';
+                }
+                console.error('BMIWidget non disponible. Vérifiez que le script est chargé correctement.');
+            }
+        });
+    </script>
+</body>
+</html>

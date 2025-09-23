@@ -12,38 +12,54 @@ color 0A
 :: Change to project directory
 cd /d "%~dp0"
 
-echo [1/5] Stopping existing processes on ports 3004 and 3006...
+echo [1/5] Stopping existing processes on ports 3000 and 4000...
 echo.
 
-:: Kill processes on port 3006 (Backend)
-echo Checking port 3006 (Backend)...
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3006') do (
+:: Function to kill processes on a specific port
+:: Kill processes on port 4000 (Backend)
+echo 🛑 Checking port 4000 (Backend)...
+set "found_4000=false"
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :4000 ^| findstr LISTENING') do (
     set pid=%%a
-    if defined pid (
-        echo Found process !pid! on port 3006, terminating...
-        taskkill /F /PID !pid! >nul 2>&1
-        if !errorlevel! equ 0 (
-            echo ✅ Successfully stopped process !pid!
-        ) else (
-            echo ⚠️  Could not stop process !pid!
-        )
+    set "found_4000=true"
+    echo Found process !pid! on port 4000, terminating...
+    taskkill /F /PID !pid! >nul 2>&1
+    if !errorlevel! equ 0 (
+        echo ✅ Successfully stopped process !pid!
+    ) else (
+        echo ⚠️  Could not stop process !pid!
     )
+)
+if "!found_4000!"=="false" (
+    echo ℹ️  Port 4000 is already free
 )
 
-:: Kill processes on port 3004 (Frontend)
-echo Checking port 3004 (Frontend)...
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3004') do (
+:: Kill processes on port 3000 (Frontend)
+echo 🛑 Checking port 3000 (Frontend)...
+set "found_3000=false"
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3000 ^| findstr LISTENING') do (
     set pid=%%a
-    if defined pid (
-        echo Found process !pid! on port 3004, terminating...
-        taskkill /F /PID !pid! >nul 2>&1
-        if !errorlevel! equ 0 (
-            echo ✅ Successfully stopped process !pid!
-        ) else (
-            echo ⚠️  Could not stop process !pid!
-        )
+    set "found_3000=true"
+    echo Found process !pid! on port 3000, terminating...
+    taskkill /F /PID !pid! >nul 2>&1
+    if !errorlevel! equ 0 (
+        echo ✅ Successfully stopped process !pid!
+    ) else (
+        echo ⚠️  Could not stop process !pid!
     )
 )
+if "!found_3000!"=="false" (
+    echo ℹ️  Port 3000 is already free
+)
+
+:: Additional cleanup - kill any BMI Chat related processes
+echo 🧹 Cleaning up BMI Chat processes...
+taskkill /F /FI "WINDOWTITLE eq BMI Chat Backend*" >nul 2>&1
+taskkill /F /FI "WINDOWTITLE eq BMI Chat Frontend*" >nul 2>&1
+
+:: Wait a moment for processes to fully terminate
+echo ⏳ Waiting for processes to terminate...
+timeout /t 3 /nobreak >nul
 
 :: Also kill any uvicorn or node processes that might be hanging
 echo.
@@ -84,16 +100,16 @@ echo [5/5] Starting BMI Chat System...
 echo.
 
 :: Create a new command window for the backend
-echo 🚀 Starting Backend (FastAPI) on port 3006...
-start "BMI Chat Backend" cmd /k "echo Starting BMI Chat Backend... && python -m uvicorn app.main:app --host 0.0.0.0 --port 3006 --reload"
+echo 🚀 Starting Backend (FastAPI) on port 4000...
+start "BMI Chat Backend" cmd /k "echo Starting BMI Chat Backend... && python -m uvicorn app.main:app --host 0.0.0.0 --port 4000 --reload"
 
 :: Wait a bit for backend to start
 echo ⏳ Waiting for backend to initialize...
 timeout /t 8 /nobreak >nul
 
 :: Create a new command window for the frontend
-echo 🚀 Starting Frontend (React) on port 3004...
-start "BMI Chat Frontend" cmd /k "echo Starting BMI Chat Frontend... && cd frontend && npm run dev"
+echo 🚀 Starting Frontend (React) on port 3000...
+start "BMI Chat Frontend" cmd /k "echo Starting BMI Chat Frontend... && cd frontend && npm run dev -- --port 3000"
 
 :: Wait a bit for frontend to start
 echo ⏳ Waiting for frontend to initialize...
@@ -104,8 +120,8 @@ echo ========================================
 echo     BMI Chat System Started! 🎉
 echo ========================================
 echo.
-echo 📊 Backend API:  http://localhost:3006
-echo 🌐 Frontend App: http://localhost:3004
+echo 📊 Backend API:  http://localhost:4000
+echo 🌐 Frontend App: http://localhost:3000
 echo.
 echo 📝 Two new command windows have opened:
 echo    - BMI Chat Backend (FastAPI server)
@@ -115,7 +131,7 @@ echo 🔗 Opening browser in 5 seconds...
 timeout /t 5 /nobreak >nul
 
 :: Open the frontend in default browser
-start http://localhost:3004
+start http://localhost:3000
 
 echo.
 echo ✅ BMI Chat System is now running!

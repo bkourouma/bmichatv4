@@ -1,9 +1,11 @@
-import React from 'react'
-import { useLocation } from 'react-router-dom'
+import React, { useState, useEffect, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   BellIcon,
   MagnifyingGlassIcon,
   Cog6ToothIcon,
+  ChevronDownIcon,
+  ArrowRightOnRectangleIcon,
 } from '@heroicons/react/24/outline'
 import { useQuery } from '@tanstack/react-query'
 
@@ -20,7 +22,10 @@ const pageNames: Record<string, string> = {
 
 const Header: React.FC = () => {
   const location = useLocation()
-  const pageName = pageNames[location.pathname] || 'BMI Chat'
+  const navigate = useNavigate()
+  const pageName = pageNames[location.pathname] || 'Chat360'
+  const [showUserMenu, setShowUserMenu] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
 
   // Health check query
   const { data: health } = useQuery({
@@ -31,6 +36,43 @@ const Header: React.FC = () => {
   })
 
   const isHealthy = health?.status === 'healthy'
+
+  // Get user info from localStorage
+  const userRole = localStorage.getItem('user_role')
+  const authToken = localStorage.getItem('auth_token')
+  const isAdmin = userRole === 'admin'
+  const isTenantAdmin = userRole === 'tenant_admin'
+
+  // Get tenant name based on API key
+  const getTenantName = () => {
+    if (isAdmin) return 'System Admin'
+    if (!authToken) return 'Tenant Admin'
+
+    // Map API keys to tenant names
+    if (authToken === 'bmi_exco_1da7afba867547ec') return 'Exco ECA'
+    if (authToken === 'bmi_imhotep_8efd46a77458466b') return 'Imhotep Academy'
+    if (authToken === 'bmi_admin_simple_key_789') return 'System Admin'
+
+    return 'Tenant Admin' // fallback
+  }
+
+  const handleLogout = () => {
+    localStorage.removeItem('auth_token')
+    localStorage.removeItem('user_role')
+    navigate('/login')
+  }
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   return (
     <header className="bg-white border-b border-gray-200 px-6 py-4">
@@ -82,16 +124,41 @@ const Header: React.FC = () => {
           </button>
 
           {/* User menu */}
-          <div className="relative">
-            <button className="flex items-center space-x-3 p-2 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500">
+          <div className="relative" ref={userMenuRef}>
+            <button
+              onClick={() => setShowUserMenu(!showUserMenu)}
+              className="flex items-center space-x-3 p-2 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
               <div className="w-8 h-8 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full flex items-center justify-center">
-                <span className="text-sm font-medium text-white">U</span>
+                <span className="text-sm font-medium text-white">
+                  {isAdmin ? 'A' : 'T'}
+                </span>
               </div>
               <div className="hidden md:block text-left">
-                <p className="text-sm font-medium text-gray-900">Utilisateur</p>
-                <p className="text-xs text-gray-500">Administrateur</p>
+                <p className="text-sm font-medium text-gray-900">
+                  {getTenantName()}
+                </p>
+                <p className="text-xs text-gray-500">
+                  {isAdmin ? 'Administrateur' : 'Administrateur locataire'}
+                </p>
               </div>
+              <ChevronDownIcon className="w-4 h-4 text-gray-400" />
             </button>
+
+            {/* Dropdown menu */}
+            {showUserMenu && (
+              <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg ring-1 ring-black ring-opacity-5 z-50">
+                <div className="py-1">
+                  <button
+                    onClick={handleLogout}
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                  >
+                    <ArrowRightOnRectangleIcon className="w-4 h-4 mr-3" />
+                    Se déconnecter
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

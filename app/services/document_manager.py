@@ -32,7 +32,8 @@ class DocumentManager:
         file_content: bytes,
         filename: str,
         db_session: AsyncSession,
-        keywords: Optional[str] = None
+        keywords: Optional[str] = None,
+        tenant_id: Optional[str] = None
     ) -> Document:
         """
         Upload and process a new document.
@@ -50,7 +51,8 @@ class DocumentManager:
             file_content=file_content,
             filename=filename,
             db_session=db_session,
-            keywords=keywords
+            keywords=keywords,
+            tenant_id=tenant_id
         )
     
     async def get_document_by_id(

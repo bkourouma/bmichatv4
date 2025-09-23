@@ -43,14 +43,14 @@ const Dashboard: React.FC = () => {
   const stats = [
     {
       name: 'Documents traités',
-      value: vectorStats?.total_documents || 0,
+      value: vectorStats?.vector_database?.total_documents || 0,
       icon: DocumentTextIcon,
       color: 'text-primary-600',
       bgColor: 'bg-primary-50',
     },
     {
       name: 'Chunks vectorisés',
-      value: formatNumber(vectorStats?.total_chunks || 0),
+      value: formatNumber(vectorStats?.vector_database?.total_chunks || 0),
       icon: SparklesIcon,
       color: 'text-success-600',
       bgColor: 'bg-success-50',
@@ -80,7 +80,7 @@ const Dashboard: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold mb-2">
-              Bienvenue sur BMI Chat
+              Bienvenue sur Chat360
             </h1>
             <p className="text-primary-100 text-lg">
               Votre assistant IA intelligent pour répondre aux questions sur vos documents
@@ -186,7 +186,7 @@ const Dashboard: React.FC = () => {
                 <span className="text-sm text-gray-600">Couverture Q&A</span>
               </div>
               <span className="text-sm font-medium text-gray-900">
-                {Math.round(vectorStats?.qa_coverage || 0)}%
+                {Math.round(vectorStats?.vector_database?.qa_coverage || 0)}%
               </span>
             </div>
             
@@ -196,7 +196,7 @@ const Dashboard: React.FC = () => {
                 <span className="text-sm text-gray-600">Longueur moyenne des chunks</span>
               </div>
               <span className="text-sm font-medium text-gray-900">
-                {Math.round(vectorStats?.average_chunk_length || 0)} caractères
+                {Math.round(vectorStats?.vector_database?.average_chunk_length || 0)} caractères
               </span>
             </div>
           </div>
@@ -223,13 +223,13 @@ const Dashboard: React.FC = () => {
       </div>
 
       {/* Top keywords */}
-      {vectorStats?.top_keywords && Object.keys(vectorStats.top_keywords).length > 0 && (
+      {vectorStats?.vector_database?.top_keywords && Object.keys(vectorStats.vector_database.top_keywords).length > 0 && (
         <div className="card p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-6">
             Mots-clés les plus fréquents
           </h2>
           <div className="flex flex-wrap gap-2">
-            {Object.entries(vectorStats.top_keywords)
+            {Object.entries(vectorStats.vector_database.top_keywords)
               .slice(0, 10)
               .map(([keyword, count]) => (
                 <span

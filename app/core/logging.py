@@ -60,9 +60,8 @@ def setup_logging() -> None:
             settings.log_file,
             format=file_format,
             level="DEBUG",
-            rotation=settings.log_max_size,
-            retention=f"{settings.log_backup_count} days",
-            compression="zip",
+            enqueue=True,
+            encoding="utf-8",
             backtrace=True,
             diagnose=True,
         )
@@ -86,6 +85,8 @@ def setup_logging() -> None:
             retention=f"{settings.log_backup_count} days",
             compression="zip",
             serialize=True,  # JSON format
+            enqueue=True,
+            encoding="utf-8",
             backtrace=False,
             diagnose=False,
         )
@@ -183,3 +184,4 @@ def log_error(error: Exception, context: Dict[str, Any] = None) -> None:
         f"❌ Error: {str(error)}",
         extra={"error_type": type(error).__name__, **context}
     )
+

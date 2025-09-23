@@ -19,7 +19,12 @@ from loguru import logger
 from app.config import settings
 from app.core.exceptions import BMIChatException
 from app.core.logging import setup_logging
-from app.routers import chat, documents, health, widget, search, metrics
+from app.core.tenant_middleware import tenant_middleware
+from app.routers import chat, documents, health, widget, search, metrics, tenant
+from app.routers import admin as admin_router
+from app.routers import tenant_admin as tenant_admin_router
+from app.routers import tenant_portal as tenant_portal_router
+from app.routers import admin_documents as admin_documents_router
 
 
 @asynccontextmanager
@@ -96,10 +101,11 @@ def setup_middleware(app: FastAPI) -> None:
         app: FastAPI application instance
     """
     # CORS middleware
+    logger.info(f"🔧 CORS Origins: {settings.cors_origins}")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=True,
+        allow_credentials=False,  # Disabled to allow wildcard origins for widget
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
@@ -112,6 +118,9 @@ def setup_middleware(app: FastAPI) -> None:
             allowed_hosts=allowed_hosts
         )
     
+    # Tenant middleware (before request logging)
+    app.middleware("http")(tenant_middleware())
+
     # Request logging middleware
     @app.middleware("http")
     async def log_requests(request: Request, call_next):
@@ -119,13 +128,13 @@ def setup_middleware(app: FastAPI) -> None:
         start_time = logger.bind(request_id=id(request)).info(
             f"🌐 {request.method} {request.url.path}"
         )
-        
+
         response = await call_next(request)
-        
+
         logger.bind(request_id=id(request)).info(
             f"✅ {request.method} {request.url.path} - {response.status_code}"
         )
-        
+
         return response
 
 
@@ -140,10 +149,21 @@ def setup_routers(app: FastAPI) -> None:
     app.include_router(health.router, tags=["Health"])
     
     # API routers with /api prefix
+    app.include_router(tenant.router, prefix="/api", tags=["Tenant"])
     app.include_router(chat.router, prefix="/api", tags=["Chat"])
     app.include_router(documents.router, prefix="/api", tags=["Documents"])
     app.include_router(search.router, prefix="/api", tags=["Search"])
     app.include_router(metrics.router, prefix="/api/metrics", tags=["Metrics"])
+
+    # Admin and Tenant Admin auth routers
+    app.include_router(admin_router.router)
+    app.include_router(tenant_admin_router.router)
+
+    # Tenant portal (tenant admin protected routes)
+    app.include_router(tenant_portal_router.router)
+
+    # Admin documents
+    app.include_router(admin_documents_router.router)
 
     # Widget router (no prefix for embedding)
     app.include_router(widget.router, prefix="/widget", tags=["Widget"])
@@ -165,10 +185,15 @@ def setup_static_files(app: FastAPI) -> None:
     
     # Serve widget files
     try:
-        app.mount("/widget", StaticFiles(directory="widget/dist"), name="widget")
-        logger.info("🔧 Widget files mounted at /widget")
-    except RuntimeError:
-        logger.warning("⚠️ Widget dist directory not found, skipping widget files")
+        from pathlib import Path
+        widget_dist_path = Path(__file__).parent.parent / "widget" / "dist"
+        if widget_dist_path.exists():
+            app.mount("/widget-files", StaticFiles(directory=str(widget_dist_path)), name="widget-files")
+            logger.info(f"🔧 Widget files mounted at /widget-files from {widget_dist_path}")
+        else:
+            logger.warning(f"⚠️ Widget dist directory not found at {widget_dist_path}")
+    except Exception as e:
+        logger.warning(f"⚠️ Error mounting widget files: {e}")
 
 
 def setup_exception_handlers(app: FastAPI) -> None:

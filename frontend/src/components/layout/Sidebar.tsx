@@ -71,7 +71,7 @@ const Sidebar: React.FC = () => {
             <SparklesIcon className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-gray-900">BMI Chat</h1>
+            <h1 className="text-lg font-bold text-gray-900">Chat360</h1>
             <p className="text-xs text-gray-500">Assistant IA</p>
           </div>
         </div>

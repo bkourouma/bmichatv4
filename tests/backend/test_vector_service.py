@@ -5,6 +5,7 @@ Test suite for vector database operations and search functionality.
 """
 
 import pytest
+import pytest_asyncio
 import asyncio
 from typing import List, Dict, Any
 
@@ -13,7 +14,7 @@ from app.services.embedding_service import EmbeddingService
 from app.config import settings
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def vector_service():
     """Create vector service for testing."""
     service = VectorService()
@@ -35,13 +36,13 @@ async def vector_service():
 
 
 @pytest.fixture
-async def embedding_service():
+def embedding_service():
     """Create embedding service for testing."""
     return EmbeddingService()
 
 
 @pytest.fixture
-async def sample_documents():
+def sample_documents():
     """Sample documents for testing."""
     return [
         {

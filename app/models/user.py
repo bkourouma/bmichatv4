@@ -8,7 +8,7 @@ and session management in the BMI Chat application.
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Column, String, Boolean, DateTime, Text, Integer
+from sqlalchemy import Column, String, Boolean, DateTime, Text, Integer, ForeignKey
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel
@@ -23,9 +23,12 @@ class User(BaseModel):
     """
     
     __tablename__ = "users"
-    
+
+    # Tenant relationship
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
+
     # User identification
-    session_id = Column(String(255), unique=True, nullable=False, index=True)
+    session_id = Column(String(255), nullable=False, index=True)  # Removed unique constraint for multi-tenant
     user_agent = Column(Text, nullable=True)
     ip_address = Column(String(45), nullable=True)  # IPv6 compatible
     
@@ -47,6 +50,7 @@ class User(BaseModel):
     widget_theme = Column(String(20), default="light", nullable=False)
     
     # Relationships
+    tenant = relationship("Tenant", back_populates="users")
     chat_sessions = relationship("ChatSession", back_populates="user", cascade="all, delete-orphan")
     
     def update_activity(self) -> None:

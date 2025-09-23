@@ -16,7 +16,8 @@
     companyName: 'BMI',
     assistantName: 'Akissi',
     welcomeMessage: 'Bonjour ! Je suis Akissi, votre assistante BMI. Comment puis-je vous aider ?',
-    apiUrl: window.location.origin + '/widget', // Use current domain
+    apiUrl: 'http://localhost:4000/widget', // Backend API URL
+    apiKey: null, // Tenant API key for authentication
     isOpen: false,
     sessionId: null
   };
@@ -288,16 +289,24 @@
     showLoading();
 
     try {
+      // Prepare headers
+      const headers = {
+        'Content-Type': 'application/json',
+      };
+
+      // Add API key if provided
+      if (config.apiKey) {
+        headers['Authorization'] = `Bearer ${config.apiKey}`;
+      }
+
       // Send to API
       const response = await fetch(`${config.apiUrl}/chat`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: headers,
         body: JSON.stringify({
           message: message,
           session_id: config.sessionId,
-          widget_key: config.widgetKey
+          widget_key: config.apiKey
         })
       });
 

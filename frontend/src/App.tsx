@@ -7,6 +7,7 @@ import ErrorFallback from '@/components/common/ErrorFallback'
 import LoadingSpinner from '@/components/common/LoadingSpinner'
 
 // Lazy load pages for better performance
+const Login = React.lazy(() => import('@/pages/Login'))
 const Dashboard = React.lazy(() => import('@/pages/Dashboard'))
 const Chat = React.lazy(() => import('@/pages/Chat'))
 const Documents = React.lazy(() => import('@/pages/Documents'))
@@ -14,6 +15,16 @@ const Analytics = React.lazy(() => import('@/pages/Analytics'))
 const Settings = React.lazy(() => import('@/pages/Settings'))
 const Widgets = React.lazy(() => import('@/pages/Widgets'))
 const NotFound = React.lazy(() => import('@/pages/NotFound'))
+
+// Simple auth check
+const isAuthenticated = () => {
+  return !!localStorage.getItem('auth_token')
+}
+
+// Protected route wrapper
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  return isAuthenticated() ? <>{children}</> : <Navigate to="/login" replace />
+}
 
 function App() {
   return (
@@ -26,7 +37,18 @@ function App() {
     >
       <div className="min-h-screen bg-gray-50">
         <Routes>
-          <Route path="/" element={<Layout />}>
+          {/* Login route */}
+          <Route
+            path="/login"
+            element={
+              <React.Suspense fallback={<LoadingSpinner />}>
+                <Login />
+              </React.Suspense>
+            }
+          />
+
+          {/* Protected routes */}
+          <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route
               path="dashboard"

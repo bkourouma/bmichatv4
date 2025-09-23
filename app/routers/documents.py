@@ -16,6 +16,8 @@ from loguru import logger
 from app.config import settings
 from app.core.database import get_db
 from app.core.exceptions import DocumentProcessingError, ValidationError
+from app.core.tenant_middleware import optional_tenant
+from app.models.tenant import Tenant
 from app.services.document_manager import DocumentManager
 
 
@@ -46,7 +48,8 @@ class DocumentListResponse(BaseModel):
 async def upload_document(
     file: UploadFile = File(...),
     keywords: Optional[str] = None,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    tenant: Optional[Tenant] = Depends(optional_tenant)
 ) -> DocumentInfo:
     """
     Upload and process a document for the knowledge base.
@@ -68,12 +71,20 @@ async def upload_document(
         # Read file content
         content = await file.read()
 
+        # Require tenant context (no fallback)
+        if not tenant:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or missing tenant credentials"
+            )
+
         # Upload and process document
         document = await document_manager.upload_document(
             file_content=content,
             filename=file.filename,
             db_session=db,
-            keywords=keywords
+            keywords=keywords,
+            tenant_id=tenant.id
         )
 
         # Convert to response format
@@ -148,7 +159,8 @@ async def reprocess_document(
 async def list_documents(
     skip: int = 0,
     limit: int = 100,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    tenant: Optional[Tenant] = Depends(optional_tenant)
 ) -> DocumentListResponse:
     """
     List all uploaded documents.
@@ -162,14 +174,38 @@ async def list_documents(
         DocumentListResponse with document list
     """
     try:
-        logger.info(f"📋 Listing documents (skip={skip}, limit={limit})")
+        tenant_info = f" for tenant {tenant.name}" if tenant else " (no tenant)"
+        logger.info(f"📋 Listing documents (skip={skip}, limit={limit}){tenant_info}")
 
-        # Get documents from database
-        documents, total_count = await document_manager.list_documents(
-            skip=skip,
-            limit=limit,
-            db_session=db
-        )
+        if tenant:
+            # Filter documents by tenant
+            from sqlalchemy import select, func
+            from app.models.document import Document, DocumentStatus
+
+            # Build tenant-scoped query
+            query = select(Document).where(
+                Document.status != DocumentStatus.DELETED,
+                Document.tenant_id == tenant.id
+            ).order_by(Document.created_at.desc()).offset(skip).limit(limit)
+
+            count_query = select(func.count(Document.id)).where(
+                Document.status != DocumentStatus.DELETED,
+                Document.tenant_id == tenant.id
+            )
+
+            # Execute queries
+            result = await db.execute(query)
+            documents = result.scalars().all()
+
+            count_result = await db.execute(count_query)
+            total_count = count_result.scalar() or 0
+        else:
+            # Fallback to global documents (for backward compatibility)
+            documents, total_count = await document_manager.list_documents(
+                skip=skip,
+                limit=limit,
+                db_session=db
+            )
 
         # Convert to response format
         document_list = []

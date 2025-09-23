@@ -1,0 +1,6 @@
+{
+  "message": "talk to me about ECA",
+  "tenant_id": "a16f0313-4b24-4016-a75b-326207569a02",
+  "use_history": true,
+  "max_context_chunks": 5
+}

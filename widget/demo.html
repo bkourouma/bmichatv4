@@ -161,13 +161,15 @@
     <!-- Widget Script -->
     <script src="./src/chat-widget.js"></script>
     <script>
-        // Initialize the widget
+        // Initialize the widget with Exco ECA configuration
         BMIWidget.init({
             position: 'right',
             accentColor: '#3b82f6',
-            companyName: 'BMI',
+            companyName: 'Exco ECA',
             assistantName: 'Akissi',
-            welcomeMessage: 'Bonjour ! Je suis Akissi, votre assistante BMI. Comment puis-je vous aider ?'
+            welcomeMessage: 'Bonjour ! Je suis Akissi, votre assistante Exco ECA. Comment puis-je vous aider ?',
+            apiUrl: 'http://localhost:4000/widget',
+            apiKey: 'bmi_exco_1da7afba867547ec'
         });
     </script>
 </body>

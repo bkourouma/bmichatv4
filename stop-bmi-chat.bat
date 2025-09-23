@@ -12,12 +12,12 @@ color 0C
 echo [1/3] Stopping BMI Chat System...
 echo.
 
-:: Kill processes on port 3006 (Backend)
-echo 🛑 Stopping Backend (port 3006)...
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3006') do (
+:: Kill processes on port 4000 (Backend)
+echo 🛑 Stopping Backend (port 4000)...
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :4000') do (
     set pid=%%a
     if defined pid (
-        echo Found process !pid! on port 3006, terminating...
+        echo Found process !pid! on port 4000, terminating...
         taskkill /F /PID !pid! >nul 2>&1
         if !errorlevel! equ 0 (
             echo ✅ Successfully stopped backend process !pid!
@@ -27,12 +27,12 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3006') do (
     )
 )
 
-:: Kill processes on port 3004 (Frontend)
-echo 🛑 Stopping Frontend (port 3004)...
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3004') do (
+:: Kill processes on port 3000 (Frontend)
+echo 🛑 Stopping Frontend (port 3000)...
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3000') do (
     set pid=%%a
     if defined pid (
-        echo Found process !pid! on port 3004, terminating...
+        echo Found process !pid! on port 3000, terminating...
         taskkill /F /PID !pid! >nul 2>&1
         if !errorlevel! equ 0 (
             echo ✅ Successfully stopped frontend process !pid!
@@ -77,18 +77,18 @@ timeout /t 2 /nobreak >nul
 
 :: Check if ports are now free
 echo 🔍 Checking port status...
-netstat -aon | findstr :3006 >nul
+netstat -aon | findstr :4000 >nul
 if !errorlevel! equ 0 (
-    echo ⚠️  Port 3006 still in use
+    echo ⚠️  Port 4000 still in use
 ) else (
-    echo ✅ Port 3006 is free
+    echo ✅ Port 4000 is free
 )
 
-netstat -aon | findstr :3004 >nul
+netstat -aon | findstr :3000 >nul
 if !errorlevel! equ 0 (
-    echo ⚠️  Port 3004 still in use
+    echo ⚠️  Port 3000 still in use
 ) else (
-    echo ✅ Port 3004 is free
+    echo ✅ Port 3000 is free
 )
 
 echo.
@@ -97,7 +97,7 @@ echo    BMI Chat System Stopped! 🛑
 echo ========================================
 echo.
 echo ✅ All BMI Chat processes have been terminated
-echo ✅ Ports 3004 and 3006 are now available
+echo ✅ Ports 3000 and 4000 are now available
 echo.
 echo Press any key to close this window...
 pause >nul

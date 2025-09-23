@@ -18,7 +18,7 @@ import type {
 
 // Create axios instance with default config
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3006',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:4000',
   timeout: 30000, // 30 seconds
   headers: {
     'Content-Type': 'application/json',
@@ -33,12 +33,12 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
-    
+
     // Log request in development
     if (import.meta.env.DEV) {
       console.log(`🚀 ${config.method?.toUpperCase()} ${config.url}`, config.data)
     }
-    
+
     return config
   },
   (error) => {
@@ -53,7 +53,7 @@ api.interceptors.response.use(
     if (import.meta.env.DEV) {
       console.log(`✅ ${response.config.method?.toUpperCase()} ${response.config.url}`, response.data)
     }
-    
+
     return response
   },
   (error: AxiosError) => {
@@ -61,7 +61,7 @@ api.interceptors.response.use(
     if (import.meta.env.DEV) {
       console.error(`❌ ${error.config?.method?.toUpperCase()} ${error.config?.url}`, error.response?.data)
     }
-    
+
     // Handle common errors
     if (error.response?.status === 401) {
       // Unauthorized - redirect to login or clear auth
@@ -77,7 +77,7 @@ api.interceptors.response.use(
       // Network error
       toast.error('Erreur de connexion. Vérifiez votre connexion internet.')
     }
-    
+
     return Promise.reject(error)
   }
 )
@@ -106,8 +106,82 @@ export const chatApi = {
   },
 }
 
-// Documents API
+// Documents API (Updated for ultra-simple backend)
 export const documentsApi = {
+  upload: async (file: File, keywords?: string): Promise<any> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    // Note: keywords not supported in ultra-simple backend yet
+
+    const response = await api.post('/api/documents/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 120000, // 2 minutes for file uploads
+    })
+    return response.data
+  },
+
+  list: async (skip = 0, limit = 100): Promise<any> => {
+    const response = await api.get('/api/documents', { params: { skip, limit } })
+    return response.data
+  },
+
+  get: async (documentId: string): Promise<any> => {
+    const response = await api.get(`/api/documents/${documentId}`)
+    return response.data
+  },
+
+  delete: async (documentId: string): Promise<void> => {
+    await api.delete(`/api/documents/${documentId}`)
+  },
+}
+
+// Admin API (tenants + documents)
+export const adminApi = {
+  login: async (username: string, password: string): Promise<{ access_token: string; token_type: string; expires_in: number }> => {
+    const response = await api.post('/api/admin/auth/login', {
+      username_or_email: username,
+      password: password,
+    })
+    return response.data
+  },
+  listTenants: async (): Promise<import('@/types').AdminTenantListResponse> => {
+    const response = await api.get<import('@/types').AdminTenantListResponse>('/api/admin/tenants')
+    return response.data
+  },
+}
+
+export const adminDocumentsApi = {
+  upload: async (tenant_id: string, file: File, keywords?: string): Promise<Document> => {
+    const formData = new FormData()
+    formData.append('tenant_id', tenant_id)
+    formData.append('file', file)
+    if (keywords) formData.append('keywords', keywords)
+
+    const response = await api.post<Document>('/api/admin/documents/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    })
+    return response.data
+  },
+}
+
+
+// Tenant Admin API
+export const tenantAdminApi = {
+  login: async (tenant: string, username: string, password: string): Promise<{ access_token: string; token_type: string; expires_in: number }> => {
+    const response = await api.post('/api/tenant/auth/login', {
+      tenant_slug_or_id: tenant,
+      username_or_email: username,
+      password: password,
+    })
+    return response.data
+  },
+}
+
+// Tenant-scoped Documents API (for tenant admins)
+export const tenantDocumentsApi = {
   upload: async (file: File, keywords?: string): Promise<Document> => {
     const formData = new FormData()
     formData.append('file', file)
@@ -115,29 +189,38 @@ export const documentsApi = {
       formData.append('keywords', keywords)
     }
 
-    const response = await api.post<Document>('/api/documents/upload', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-      timeout: 60000, // 1 minute for file uploads
+    const response = await api.post('/api/tenant/documents/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
     })
-    return response.data
+    const data = response.data as any
+    return {
+      id: data.id,
+      filename: data.filename,
+      file_type: data.file_type,
+      file_size: data.file_size,
+      upload_date: data.created_at,
+      status: data.status,
+      chunk_count: data.chunk_count,
+    }
   },
 
   list: async (skip = 0, limit = 100): Promise<DocumentListResponse> => {
-    const response = await api.get<DocumentListResponse>('/api/documents', {
-      params: { skip, limit }
-    })
-    return response.data
+    const response = await api.get('/api/tenant/documents', { params: { skip, limit } })
+    const data = response.data as any
+    const documents = (data.documents || []).map((d: any) => ({
+      id: d.id,
+      filename: d.filename,
+      file_type: d.file_type,
+      file_size: d.file_size,
+      upload_date: d.created_at,
+      status: d.status,
+      chunk_count: d.chunk_count,
+    }))
+    return { documents, total_count: data.total_count || documents.length }
   },
-
-  get: async (documentId: string): Promise<Document> => {
-    const response = await api.get<Document>(`/api/documents/${documentId}`)
-    return response.data
-  },
-
   delete: async (documentId: string): Promise<void> => {
-    await api.delete(`/api/documents/${documentId}`)
+    await api.delete(`/api/tenant/documents/${documentId}`)
   },
 }
 

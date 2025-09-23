@@ -20,6 +20,7 @@ export interface ChatRequest {
   keywords?: string[]
   use_history?: boolean
   max_context_chunks?: number
+  tenant_id?: string
 }
 
 export interface ChatResponse {
@@ -236,6 +237,23 @@ export interface FilterParams {
   status?: string
   file_type?: string
   keywords?: string[]
+}
+
+
+// Admin Types (for frontend)
+export interface AdminTenantInfo {
+  id: string
+  name: string
+  slug: string
+  status: string | any
+  plan: string
+  contact_email: string
+  created_at: string
+}
+
+export interface AdminTenantListResponse {
+  tenants: AdminTenantInfo[]
+  total_count: number
 }
 
 // Component Props Types

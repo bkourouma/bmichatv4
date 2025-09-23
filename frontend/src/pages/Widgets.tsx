@@ -45,24 +45,24 @@ const Widgets: React.FC = () => {
     const mockWidgets: Widget[] = [
       {
         id: '1',
-        name: 'Widget Principal BMI',
-        description: 'Widget principal pour le site web BMI',
+        name: 'Widget Principal Chat360',
+        description: 'Widget principal pour le site web Chat360',
         config: {
           position: 'right',
           accent_color: '#3b82f6',
-          company_name: 'BMI',
+          company_name: 'Chat360',
           assistant_name: 'Akissi',
-          welcome_message: 'Bonjour ! Je suis Akissi, votre assistante BMI. Comment puis-je vous aider ?',
+          welcome_message: 'Bonjour ! Je suis Akissi, votre assistante Chat360. Comment puis-je vous aider ?',
           enabled: true,
         },
         embedCode: `<script src="http://localhost:3006/widget/chat-widget.js"></script>
 <script>
-  BMIWidget.init({
+  Chat360Widget.init({
     position: 'right',
     accentColor: '#3b82f6',
-    companyName: 'BMI',
+    companyName: 'Chat360',
     assistantName: 'Akissi',
-    welcomeMessage: 'Bonjour ! Je suis Akissi, votre assistante BMI. Comment puis-je vous aider ?'
+    welcomeMessage: 'Bonjour ! Je suis Akissi, votre assistante Chat360. Comment puis-je vous aider ?'
   });
 </script>`,
         createdAt: '2024-01-15T10:30:00Z',
@@ -75,7 +75,7 @@ const Widgets: React.FC = () => {
   const generateEmbedCode = (widget: Widget): string => {
     return `<script src="http://localhost:3006/widget/chat-widget.js"></script>
 <script>
-  BMIWidget.init({
+  Chat360Widget.init({
     position: '${widget.config.position}',
     accentColor: '${widget.config.accent_color}',
     companyName: '${widget.config.company_name}',

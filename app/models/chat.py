@@ -38,7 +38,10 @@ class ChatSession(BaseModel):
     """
     
     __tablename__ = "chat_sessions"
-    
+
+    # Tenant relationship
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
+
     # User relationship
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     
@@ -70,6 +73,7 @@ class ChatSession(BaseModel):
     context_documents = Column(Text, nullable=True)  # JSON array of document IDs
     
     # Relationships
+    tenant = relationship("Tenant", back_populates="chat_sessions")
     user = relationship("User", back_populates="chat_sessions")
     messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
     

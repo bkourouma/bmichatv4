@@ -41,7 +41,10 @@ class Document(BaseModel):
     """
     
     __tablename__ = "documents"
-    
+
+    # Tenant relationship
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
+
     # Basic document information
     filename = Column(String(255), nullable=False)
     original_filename = Column(String(255), nullable=False)
@@ -86,6 +89,7 @@ class Document(BaseModel):
     is_public = Column(Boolean, default=True, nullable=False)
     
     # Relationships
+    tenant = relationship("Tenant", back_populates="documents")
     chunks = relationship("DocumentChunk", back_populates="document", cascade="all, delete-orphan")
     
     def mark_processing_started(self) -> None:
@@ -171,7 +175,10 @@ class DocumentChunk(BaseModel):
     """
     
     __tablename__ = "document_chunks"
-    
+
+    # Tenant relationship (for direct queries)
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
+
     # Relationship to document
     document_id = Column(String, ForeignKey("documents.id"), nullable=False, index=True)
     

@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     api_port: int = Field(default=3006, env="API_PORT")
     api_workers: int = Field(default=1, env="API_WORKERS")
     cors_origins: List[str] = Field(
-        default=["http://localhost:3003", "http://127.0.0.1:3003"],
+        default=["*"],
         env="CORS_ORIGINS"
     )
     
@@ -43,9 +43,13 @@ class Settings(BaseSettings):
     # OpenAI Configuration
     # =============================================================================
     openai_api_key: str = Field(..., env="OPENAI_API_KEY")
-    openai_model: str = Field(default="gpt-4o", env="OPENAI_MODEL")
+    openai_model: str = Field(default="gpt-5", env="OPENAI_MODEL")  # Updated to GPT-5
     openai_temperature: float = Field(default=0.0, env="OPENAI_TEMPERATURE")
     openai_max_tokens: int = Field(default=4000, env="OPENAI_MAX_TOKENS")  # Increased from 2000 to 4000
+
+    # GPT-5 specific parameters
+    reasoning_effort: str = Field(default="medium", env="REASONING_EFFORT")  # minimal, low, medium, high
+    verbosity: str = Field(default="normal", env="VERBOSITY")  # minimal, normal, verbose
     
     # =============================================================================
     # Database Configuration
@@ -74,6 +78,35 @@ class Settings(BaseSettings):
     chat_timeout_seconds: int = Field(default=30, env="CHAT_TIMEOUT_SECONDS")
     
     # =============================================================================
+    # Server Configuration
+    # =============================================================================
+    host: str = Field(default="0.0.0.0", env="HOST")
+    port: int = Field(default=4000, env="PORT")
+
+    # =============================================================================
+    # Multi-Tenant Configuration
+    # =============================================================================
+    enable_multitenant: bool = Field(default=True, env="ENABLE_MULTITENANT")
+    default_tenant_slug: str = Field(default="default", env="DEFAULT_TENANT_SLUG")
+
+    # =============================================================================
+    # Embedding Configuration
+    # =============================================================================
+    embedding_model: str = Field(default="text-embedding-ada-002", env="EMBEDDING_MODEL")
+
+    # =============================================================================
+    # File Upload Configuration
+    # =============================================================================
+    max_file_size_mb: int = Field(default=50, env="MAX_FILE_SIZE_MB")
+    max_files_per_upload: int = Field(default=10, env="MAX_FILES_PER_UPLOAD")
+
+    # =============================================================================
+    # Rate Limiting
+    # =============================================================================
+    rate_limit_requests: int = Field(default=100, env="RATE_LIMIT_REQUESTS")
+    rate_limit_window: int = Field(default=60, env="RATE_LIMIT_WINDOW")
+
+    # =============================================================================
     # Security
     # =============================================================================
     secret_key: str = Field(..., env="SECRET_KEY")
@@ -84,6 +117,7 @@ class Settings(BaseSettings):
     # Logging
     # =============================================================================
     log_level: str = Field(default="INFO", env="LOG_LEVEL")
+    log_format: str = Field(default="detailed", env="LOG_FORMAT")
     log_file: str = Field(default="logs/app.log", env="LOG_FILE")
     log_max_size: str = Field(default="10MB", env="LOG_MAX_SIZE")
     log_backup_count: int = Field(default=5, env="LOG_BACKUP_COUNT")

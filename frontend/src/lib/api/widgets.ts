@@ -1,6 +1,6 @@
 import type { WidgetConfig, WidgetChatRequest, WidgetChatResponse } from '@/types'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 
 /**
  * Widget API Service

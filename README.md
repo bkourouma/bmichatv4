@@ -1,13 +1,14 @@
-# 🤖 BMI Chat - Document-Based Chatbot System
+# 🤖 Chat360 - Multi-Tenant Document-Based Chatbot System
 
-An embeddable document-based chatbot system that allows clients to integrate AI-powered document chat functionality into their websites. Users can ask questions about uploaded documents and receive accurate, context-aware responses.
+A multi-tenant, embeddable document-based chatbot system that allows multiple organizations to integrate AI-powered document chat functionality into their websites. Each tenant gets isolated data, custom configuration, and usage limits while sharing the same application instance.
 
 ## 🏗️ Architecture
 
-- **Backend**: FastAPI + SQLite + ChromaDB
+- **Backend**: FastAPI + SQLite + ChromaDB (Multi-tenant)
 - **Frontend**: React + Vite + TypeScript
-- **Widget**: Vanilla JavaScript (embeddable)
+- **Widget**: Vanilla JavaScript (embeddable with tenant isolation)
 - **AI**: OpenAI GPT-4o with RAG (Retrieval Augmented Generation)
+- **Multi-tenancy**: Database ID-based isolation with API key authentication
 - **Deployment**: Docker + Nginx + HTTPS
 
 ## 🚀 Quick Start
@@ -17,13 +18,13 @@ An embeddable document-based chatbot system that allows clients to integrate AI-
 ```bash
 # Clone repository
 git clone <repository-url>
-cd bmichat
+cd chat360
 
 # Start development environment
 docker compose up -d --build
 
-# Backend will be available at: http://localhost:3006
-# Frontend will be available at: http://localhost:3003
+# Backend will be available at: http://localhost:4000
+# Frontend will be available at: http://localhost:3000
 ```
 
 ### Production
@@ -35,10 +36,23 @@ docker compose -f docker-compose.production.yml up -d --build
 # Access at: https://bmi.engage-360.net
 ```
 
+### Multi-Tenant Setup
+
+```bash
+# For existing installations, migrate to multi-tenant
+python scripts/migrate_to_multitenant.py
+
+# Create your first tenant
+python scripts/create_tenant.py create \
+  --name "Your Organization" \
+  --email "admin@yourorg.com" \
+  --plan "professional"
+```
+
 ## 📁 Project Structure
 
 ```
-bmichat/
+chat360/
 ├── app/                    # FastAPI backend
 │   ├── main.py            # Application entry point
 │   ├── models/            # Database models
@@ -120,12 +134,13 @@ cd tests && npm run test:e2e
 ## 🔌 Widget Integration
 
 ```html
-<!-- Add to any website -->
+<!-- Add to any website with tenant authentication -->
 <script>
 (function() {
     var script = document.createElement('script');
     script.src = 'https://bmi.engage-360.net/widget/chat-widget.js';
     script.setAttribute('data-api-url', 'https://bmi.engage-360.net');
+    script.setAttribute('data-api-key', 'bmi_your_tenant_api_key_here');
     script.setAttribute('data-position', 'right');
     script.setAttribute('data-accent-color', '#0056b3');
     script.async = true;
@@ -133,6 +148,17 @@ cd tests && npm run test:e2e
 })();
 </script>
 ```
+
+## 🏢 Multi-Tenant Features
+
+- **Complete Data Isolation**: Each tenant's data is completely separated
+- **API Key Authentication**: Secure tenant identification and access control
+- **Usage Limits**: Per-tenant quotas for documents, users, and storage
+- **Custom Configuration**: Tenant-specific settings and branding
+- **Scalable Architecture**: Single instance serves multiple organizations
+- **Flexible Plans**: Free, Basic, Professional, and Enterprise tiers
+
+For detailed multi-tenant setup and management, see [Multi-Tenant Guide](docs/MULTITENANT_GUIDE.md).
 
 ## 📄 License
 

@@ -6,6 +6,7 @@ the vector database and retrieval functionality.
 """
 
 from typing import List, Optional, Dict, Any
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,11 +16,77 @@ from loguru import logger
 from app.config import settings
 from app.core.database import get_db
 from app.core.exceptions import VectorDatabaseError
+from app.core.tenant_middleware import optional_tenant
+from app.models.tenant import Tenant
 from app.services.retrieval_service import RetrievalService
 from app.services.vector_service import VectorService
 
 
 router = APIRouter()
+
+
+@router.get("/search/stats", summary="Get search and database statistics (simple)")
+async def get_search_stats(
+    db: AsyncSession = Depends(get_db),
+    tenant: Optional[Tenant] = Depends(optional_tenant),
+    tenant_id: Optional[str] = Query(None, description="Optional tenant ID for scoping DB counts (overrides auth tenant)")
+) -> Dict[str, Any]:
+    """
+    Minimal, robust stats endpoint that never 500s.
+    - Returns DB counters and a simple health block
+    - Avoids calling vector service to prevent blocking errors
+    """
+    from sqlalchemy import func, select
+    from app.models.document import Document, DocumentChunk
+    from app.models.chat import ChatSession, ChatMessage
+    from datetime import datetime
+
+    try:
+        # Base response
+        stats: Dict[str, Any] = {
+            "health": {
+                "status": "ok",
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+            },
+            "database": {
+                "total_documents": 0,
+                "total_chunks": 0,
+                "total_sessions": 0,
+                "total_messages": 0,
+            }
+        }
+
+        # Simple counts (optionally scoped later to tenant when schema supports it)
+        doc_count = await db.scalar(select(func.count(Document.id)))
+        chunk_count = await db.scalar(select(func.count(DocumentChunk.id)))
+        session_count = await db.scalar(select(func.count(ChatSession.id)))
+        message_count = await db.scalar(select(func.count(ChatMessage.id)))
+
+        stats["database"].update({
+            "total_documents": doc_count or 0,
+            "total_chunks": chunk_count or 0,
+            "total_sessions": session_count or 0,
+            "total_messages": message_count or 0,
+        })
+
+        # Vector database stats (safe, tenant-aware)
+        try:
+            # Use explicit tenant_id if provided, otherwise use authenticated tenant
+            effective_tenant_id = tenant_id or (tenant.id if tenant else None)
+            vector_stats = await vector_service.get_collection_stats(tenant_id=effective_tenant_id)
+            stats["vector_database"] = {"status": "ok", **(vector_stats or {})}
+        except Exception as ve:
+            logger.warning(f"Vector stats unavailable: {ve}")
+            stats["vector_database"] = {"status": "degraded", "error": str(ve)}
+
+        return stats
+
+    except Exception as e:
+        logger.error(f"/search/stats failed: {e}")
+        return {
+            "health": {"status": "error", "error": str(e), "timestamp": datetime.utcnow().isoformat() + "Z"},
+            "database": {"total_documents": 0, "total_chunks": 0, "total_sessions": 0, "total_messages": 0},
+        }
 
 # Initialize services
 retrieval_service = RetrievalService()
@@ -69,7 +136,8 @@ class SearchResponse(BaseModel):
 @router.post("/search/semantic", response_model=SearchResponse, summary="Semantic search")
 async def semantic_search(
     request: SearchRequest,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    tenant: Optional[Tenant] = Depends(optional_tenant)
 ) -> SearchResponse:
     """
     Perform semantic similarity search on document chunks.
@@ -95,7 +163,8 @@ async def semantic_search(
             keywords_filter=request.keywords,
             document_ids_filter=request.document_ids,
             prefer_qa_pairs=True,
-            min_relevance_score=request.min_score if request.min_score is not None else 0.3
+            min_relevance_score=request.min_score if request.min_score is not None else 0.3,
+            tenant_id=tenant.id if tenant else None
         )
         
         # Convert to response format
@@ -301,25 +370,4 @@ async def get_search_analytics(
         )
 
 
-@router.get("/search/stats", summary="Get vector database statistics")
-async def get_vector_stats() -> Dict[str, Any]:
-    """
-    Get vector database statistics.
-    
-    Returns:
-        Dict with vector database stats
-    """
-    try:
-        logger.info("📊 Getting vector database statistics")
-        
-        stats = await vector_service.get_collection_stats()
-        
-        logger.info("✅ Vector database stats retrieved")
-        return stats
-        
-    except Exception as e:
-        logger.error(f"❌ Failed to get vector stats: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to get vector stats: {str(e)}"
-        )
+

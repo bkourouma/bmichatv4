@@ -8,7 +8,7 @@ import {
 } from '@heroicons/react/24/outline'
 import toast from 'react-hot-toast'
 
-import { chatApi } from '@/lib/api'
+import { chatApi, adminApi } from '@/lib/api'
 import { generateId, formatDuration } from '@/lib/utils'
 import type { ChatMessage, ChatResponse } from '@/types'
 
@@ -17,6 +17,7 @@ const Chat: React.FC = () => {
   const [currentMessage, setCurrentMessage] = useState('')
   const [sessionId] = useState(() => generateId('chat'))
   const [keywords, setKeywords] = useState('')
+  const [selectedTenantId, setSelectedTenantId] = useState<string>('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   // Auto-scroll to bottom
@@ -28,18 +29,29 @@ const Chat: React.FC = () => {
     scrollToBottom()
   }, [messages])
 
-  // Load chat history
+  // Tenants list for admin dropdown (determines context)
+  // Disabled for ultra-simple backend
+  const { data: tenantsData } = useQuery({
+    queryKey: ['admin-tenants'],
+    queryFn: () => adminApi.listTenants(),
+    staleTime: 60_000,
+    enabled: false, // Disable admin API for ultra-simple backend
+  })
+
+  const isAdminContext = !!tenantsData?.tenants?.length
+
+  // Load chat history - disabled for ultra-simple backend
   useQuery({
     queryKey: ['chat-history', sessionId],
     queryFn: () => chatApi.getHistory(sessionId),
-    enabled: !!sessionId,
+    enabled: false, // Disabled for ultra-simple backend
   })
 
-  // Load session summary
+  // Load session summary - disabled for ultra-simple backend
   const { data: sessionSummary } = useQuery({
     queryKey: ['chat-session', sessionId],
     queryFn: () => chatApi.getSessionSummary(sessionId),
-    enabled: !!sessionId,
+    enabled: false, // Disabled for ultra-simple backend
     retry: false,
   })
 
@@ -67,6 +79,12 @@ const Chat: React.FC = () => {
   const handleSendMessage = async () => {
     if (!currentMessage.trim() || sendMessageMutation.isPending) return
 
+    // Check if admin context requires tenant selection
+    if (isAdminContext && !selectedTenantId) {
+      toast.error('Veuillez sélectionner un tenant avant d\'envoyer un message')
+      return
+    }
+
     const userMessage: ChatMessage = {
       role: 'user',
       content: currentMessage,
@@ -88,6 +106,7 @@ const Chat: React.FC = () => {
         keywords: keywords ? keywords.split(',').map(k => k.trim()) : undefined,
         use_history: true,
         max_context_chunks: 5,
+        tenant_id: isAdminContext ? selectedTenantId : undefined,
       })
     } catch (error) {
       // Error is handled by onError callback
@@ -102,13 +121,9 @@ const Chat: React.FC = () => {
   }
 
   const clearChat = async () => {
-    try {
-      await chatApi.clearSession(sessionId)
-      setMessages([])
-      toast.success('Conversation effacée')
-    } catch (error) {
-      toast.error('Erreur lors de l\'effacement de la conversation')
-    }
+    // For ultra-simple backend, just clear local messages
+    setMessages([])
+    toast.success('Conversation effacée')
   }
 
   return (
@@ -124,10 +139,10 @@ const Chat: React.FC = () => {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">
-                  Akissi - Assistant BMI
+                  Akissi - Assistant Exco ECA
                 </h2>
                 <p className="text-sm text-gray-500">
-                  Posez vos questions sur les documents BMI
+                  Posez vos questions sur les documents Exco ECA
                 </p>
               </div>
             </div>
@@ -157,18 +172,18 @@ const Chat: React.FC = () => {
                 Commencez une conversation
               </h3>
               <p className="text-gray-500 max-w-md mx-auto">
-                Posez une question sur vos documents BMI. Akissi utilisera les informations 
+                Posez une question sur les documents Exco ECA. Akissi utilisera les informations
                 disponibles pour vous donner une réponse précise et documentée.
               </p>
-              
+
               {/* Suggested questions */}
               <div className="mt-8 space-y-2">
                 <p className="text-sm font-medium text-gray-700">Questions suggérées :</p>
                 <div className="space-y-2">
                   {[
-                    "Comment faire une réclamation d'assurance ?",
-                    "Quels sont les services BMI disponibles ?",
-                    "Comment contacter le support client ?",
+                    "Quand a été fondé Exco ECA et où est-il basé ?",
+                    "Quelle est la forme juridique d'Exco ECA ?",
+                    "Quels sont les services proposés par Exco ECA ?",
                   ].map((question) => (
                     <button
                       key={question}
@@ -248,15 +263,19 @@ const Chat: React.FC = () => {
                 value={currentMessage}
                 onChange={(e) => setCurrentMessage(e.target.value)}
                 onKeyPress={handleKeyPress}
-                placeholder="Tapez votre message... (Entrée pour envoyer, Shift+Entrée pour nouvelle ligne)"
+                placeholder={
+                  isAdminContext && !selectedTenantId
+                    ? "Sélectionnez un tenant pour commencer à chatter..."
+                    : "Tapez votre message... (Entrée pour envoyer, Shift+Entrée pour nouvelle ligne)"
+                }
                 className="input w-full resize-none"
                 rows={3}
-                disabled={sendMessageMutation.isPending}
+                disabled={sendMessageMutation.isPending || (isAdminContext && !selectedTenantId)}
               />
             </div>
             <button
               onClick={handleSendMessage}
-              disabled={!currentMessage.trim() || sendMessageMutation.isPending}
+              disabled={!currentMessage.trim() || sendMessageMutation.isPending || (isAdminContext && !selectedTenantId)}
               className="btn-primary px-6 py-3 self-end"
             >
               <PaperAirplaneIcon className="w-5 h-5" />
@@ -267,6 +286,37 @@ const Chat: React.FC = () => {
 
       {/* Sidebar */}
       <div className="w-80 bg-white border-l border-gray-200 p-6">
+        {/* Tenant selector (only visible for admins) */}
+        {isAdminContext && (
+          <div className="mb-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+              Sélection du tenant
+            </h3>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Tenant actuel
+              </label>
+              <select
+                value={selectedTenantId}
+                onChange={(e) => setSelectedTenantId(e.target.value)}
+                className="input w-full"
+              >
+                <option value="">-- Choisir un tenant --</option>
+                {tenantsData?.tenants?.map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.slug})
+                  </option>
+                ))}
+              </select>
+              {!selectedTenantId && (
+                <p className="text-sm text-amber-600 mt-1">
+                  Sélectionnez un tenant pour accéder à ses documents
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
         <h3 className="text-lg font-semibold text-gray-900 mb-4">
           Informations de session
         </h3>

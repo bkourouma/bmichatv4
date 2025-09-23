@@ -71,10 +71,10 @@ async def init_database() -> None:
         
         # Import all models to ensure they are registered
         from app.models import (  # noqa: F401
-            User, Document, DocumentChunk, ChatSession, ChatMessage,
-            DailyAnalytics, SystemMetrics
+            Tenant, User, Document, DocumentChunk, ChatSession, ChatMessage,
+            DailyAnalytics, SystemMetrics, AdminUser, WidgetConfiguration, UserActivityLog
         )
-        
+
         # Create all tables
         async with async_engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all, checkfirst=True)
@@ -111,13 +111,13 @@ def create_tables_sync() -> None:
         
         # Import all models
         from app.models import (  # noqa: F401
-            User, Document, DocumentChunk, ChatSession, ChatMessage,
-            DailyAnalytics, SystemMetrics
+            Tenant, User, Document, DocumentChunk, ChatSession, ChatMessage,
+            DailyAnalytics, SystemMetrics, AdminUser, WidgetConfiguration, UserActivityLog
         )
-        
+
         # Create all tables
         Base.metadata.create_all(bind=sync_engine)
-        
+
         logger.info("✅ Tables created successfully")
         
     except Exception as e:

@@ -9,7 +9,7 @@ import {
 } from '@heroicons/react/24/outline'
 import toast from 'react-hot-toast'
 
-import { documentsApi } from '@/lib/api'
+import { tenantDocumentsApi } from '@/lib/api'
 import { formatFileSize, formatDate } from '@/lib/utils'
 import LoadingSpinner from '@/components/common/LoadingSpinner'
 import type { Document } from '@/types'
@@ -20,17 +20,16 @@ const Documents: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('')
   const queryClient = useQueryClient()
 
-  // Fetch documents
   const { data: documentsData, isLoading } = useQuery({
     queryKey: ['documents'],
-    queryFn: () => documentsApi.list(0, 100),
-    refetchInterval: 10000, // Refresh every 10 seconds
+    queryFn: () => tenantDocumentsApi.list(0, 100),
+    refetchInterval: 10000,
   })
 
-  // Upload mutation
   const uploadMutation = useMutation({
-    mutationFn: ({ file, keywords }: { file: File; keywords?: string }) =>
-      documentsApi.upload(file, keywords),
+    mutationFn: async ({ file, keywords }: { file: File; keywords?: string }) => {
+      return await tenantDocumentsApi.upload(file, keywords)
+    },
     onSuccess: () => {
       toast.success('Document téléchargé avec succès')
       setSelectedFile(null)
@@ -38,13 +37,13 @@ const Documents: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['documents'] })
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.detail || 'Erreur lors du téléchargement')
+      toast.error(error?.response?.data?.detail || 'Erreur lors du téléchargement')
     },
   })
 
   // Delete mutation
   const deleteMutation = useMutation({
-    mutationFn: documentsApi.delete,
+    mutationFn: tenantDocumentsApi.delete,
     onSuccess: () => {
       toast.success('Document supprimé')
       queryClient.invalidateQueries({ queryKey: ['documents'] })
@@ -99,7 +98,7 @@ const Documents: React.FC = () => {
         <h2 className="text-lg font-semibold text-gray-900 mb-4">
           Télécharger un nouveau document
         </h2>
-        
+
         <div className="space-y-4">
           {/* File input */}
           <div>
@@ -168,7 +167,7 @@ const Documents: React.FC = () => {
           <h2 className="text-lg font-semibold text-gray-900">
             Documents ({documentsData?.total_count || 0})
           </h2>
-          
+
           {/* Search */}
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">

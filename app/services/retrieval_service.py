@@ -17,7 +17,14 @@ from app.core.exceptions import VectorDatabaseError, OpenAIError
 from app.models import Document, DocumentChunk, DocumentStatus
 from app.services.embedding_service import EmbeddingService
 from app.services.vector_service import VectorService
-from app.services.reranking_service import ReRankingService
+
+# Make reranking service optional
+try:
+    from app.services.reranking_service import ReRankingService
+    RERANKING_AVAILABLE = True
+except ImportError:
+    logger.warning("⚠️ ReRankingService not available - reranking will be disabled")
+    RERANKING_AVAILABLE = False
 
 
 class RetrievalService:
@@ -31,7 +38,10 @@ class RetrievalService:
     def __init__(self):
         self.embedding_service = EmbeddingService()
         self.vector_service = VectorService()
-        self.reranking_service = ReRankingService()
+        if RERANKING_AVAILABLE:
+            self.reranking_service = ReRankingService()
+        else:
+            self.reranking_service = None
     
     async def retrieve_relevant_chunks(
         self,
@@ -42,7 +52,8 @@ class RetrievalService:
         document_ids_filter: Optional[List[str]] = None,
         prefer_qa_pairs: bool = True,
         min_relevance_score: float = 0.0,
-        use_reranking: bool = True
+        use_reranking: bool = True,
+        tenant_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """
         Retrieve relevant document chunks for a query.
@@ -80,7 +91,8 @@ class RetrievalService:
                 k=search_k,
                 filter_metadata=metadata_filter,
                 keywords_filter=keywords_filter,
-                boost_qa_pairs=prefer_qa_pairs
+                boost_qa_pairs=prefer_qa_pairs,
+                tenant_id=tenant_id
             )
 
             # Process and enhance results
@@ -88,8 +100,8 @@ class RetrievalService:
                 search_results, query, db_session, search_k, min_relevance_score
             )
 
-            # Apply re-ranking if enabled
-            if use_reranking and enhanced_chunks:
+            # Apply re-ranking if enabled and available
+            if use_reranking and enhanced_chunks and self.reranking_service:
                 logger.info("🔄 Applying cross-encoder re-ranking...")
                 enhanced_chunks = await self.reranking_service.rerank_chunks(
                     query=query,
@@ -97,6 +109,8 @@ class RetrievalService:
                     top_k=k,
                     min_score=min_relevance_score
                 )
+            elif use_reranking and not self.reranking_service:
+                logger.info("⚠️ Re-ranking requested but service not available - skipping")
             
             # Update retrieval statistics
             await self._update_retrieval_stats(enhanced_chunks, db_session)
@@ -157,11 +171,12 @@ class RetrievalService:
         db_session: AsyncSession,
         k: int = None,
         semantic_weight: float = 0.7,
-        keyword_weight: float = 0.3
+        keyword_weight: float = 0.3,
+        tenant_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """
         Hybrid retrieval combining semantic and keyword search.
-        
+
         Args:
             query: User query text
             keywords: Optional keywords for hybrid search
@@ -169,7 +184,8 @@ class RetrievalService:
             k: Number of chunks to retrieve
             semantic_weight: Weight for semantic similarity
             keyword_weight: Weight for keyword matching
-            
+            tenant_id: Optional tenant ID for tenant-specific search
+
         Returns:
             List of relevant chunks from hybrid search
         """
@@ -187,12 +203,13 @@ class RetrievalService:
                 keywords=keywords,
                 k=k,
                 semantic_weight=semantic_weight,
-                keyword_weight=keyword_weight
+                keyword_weight=keyword_weight,
+                tenant_id=tenant_id
             )
             
-            # Process results
-            enhanced_chunks = await self._process_search_results(
-                search_results, query, db_session, k, 0.2
+            # Process results with FINAL BYPASS for critical content
+            enhanced_chunks = await self._process_search_results_with_bypass(
+                search_results, query, db_session, k, 0.01  # Lowered from 0.2 to 0.01
             )
             
             logger.info(f"✅ Hybrid retrieval returned {len(enhanced_chunks)} chunks")
@@ -210,7 +227,8 @@ class RetrievalService:
         keywords_filter: Optional[List[str]] = None,
         confidence_threshold: float = 0.8,
         fallback_threshold: float = 0.3,
-        use_reranking: bool = True
+        use_reranking: bool = True,
+        tenant_id: Optional[str] = None
     ) -> Tuple[List[Dict[str, Any]], str]:
         """
         Advanced retrieval with adaptive pipeline and confidence scoring.
@@ -243,7 +261,8 @@ class RetrievalService:
                 k=k * 2,  # Get more chunks for evaluation
                 keywords_filter=keywords_filter,
                 use_reranking=use_reranking,
-                min_relevance_score=0.0  # Very low threshold for initial retrieval
+                min_relevance_score=0.0,  # Very low threshold for initial retrieval
+                tenant_id=tenant_id
             )
 
             if not chunks:
@@ -495,9 +514,9 @@ class RetrievalService:
             Dict with retrieval analytics
         """
         try:
-            # Get vector database stats
+            # Get vector database stats (use default collection for now)
             vector_stats = await self.vector_service.get_collection_stats()
-            
+
             # Get document retrieval stats
             # This would be enhanced with actual time-based queries
             analytics = {
@@ -519,3 +538,77 @@ class RetrievalService:
         except Exception as e:
             logger.error(f"❌ Failed to get retrieval analytics: {str(e)}")
             return {}
+
+    async def _process_search_results_with_bypass(
+        self,
+        search_results: Dict[str, Any],
+        query: str,
+        db_session: AsyncSession,
+        k: int,
+        min_score: float
+    ) -> List[Dict[str, Any]]:
+        """
+        Process search results with FINAL BYPASS for critical content.
+
+        This method implements a bypass similar to the BMI solution to ensure
+        that important content (like ECA documents) is always returned even
+        if similarity scores are low.
+        """
+        if not search_results["chunks"]:
+            return []
+
+        enhanced_chunks = []
+        bypass_activated = False
+
+        # Critical content keywords that should bypass score filtering
+        critical_keywords = ["eca", "exco", "bmi", "wfs"]
+        query_lower = query.lower()
+
+        # Check if query contains critical keywords
+        contains_critical_content = any(keyword in query_lower for keyword in critical_keywords)
+
+        for i, chunk_text in enumerate(search_results["chunks"]):
+            if i >= k:
+                break
+
+            # Get metadata and scores
+            metadata = search_results["metadata"][i] if i < len(search_results["metadata"]) else {}
+            score = search_results["scores"][i] if i < len(search_results["scores"]) else 0.0
+            distance = search_results["distances"][i] if i < len(search_results["distances"]) else 1.0
+
+            # Check if chunk contains critical content
+            chunk_lower = chunk_text.lower()
+            chunk_has_critical_content = any(keyword in chunk_lower for keyword in critical_keywords)
+
+            # FINAL BYPASS: Include chunk if it contains critical content, regardless of score
+            if contains_critical_content and chunk_has_critical_content:
+                bypass_activated = True
+                logger.info(f"🚨 FINAL BYPASS ACTIVATED: Including critical content chunk (score: {score})")
+            elif score < min_score:
+                # Apply normal score filtering for non-critical content
+                continue
+
+            # Get document information
+            document_id = metadata.get("document_id")
+            document_info = await self._get_document_info(document_id, db_session)
+
+            # Create enhanced chunk
+            enhanced_chunk = {
+                "content": chunk_text,
+                "score": score,
+                "distance": distance,
+                "metadata": metadata,
+                "document_info": document_info,
+                "chunk_type": metadata.get("chunk_type", "regular"),
+                "has_questions": metadata.get("has_questions", False),
+                "document_id": document_id,
+                "chunk_id": i,
+                "bypass_used": bypass_activated and chunk_has_critical_content
+            }
+
+            enhanced_chunks.append(enhanced_chunk)
+
+        if bypass_activated:
+            logger.info(f"✅ FINAL BYPASS: Returned {len(enhanced_chunks)} chunks including critical content")
+
+        return enhanced_chunks

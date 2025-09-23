@@ -27,6 +27,7 @@ from app.core.exceptions import DocumentProcessingError, ValidationError
 from app.models import Document, DocumentChunk, DocumentStatus, DocumentType
 from app.services.embedding_service import EmbeddingService
 from app.services.vector_service import VectorService
+from app.core.database import AsyncSessionLocal
 from app.services.qa_chunker import QAChunker, ChunkMetadata
 
 
@@ -54,7 +55,8 @@ class DocumentProcessor:
         file_content: bytes,
         filename: str,
         db_session: AsyncSession,
-        keywords: Optional[str] = None
+        keywords: Optional[str] = None,
+        tenant_id: Optional[str] = None
     ) -> Document:
         """
         Process an uploaded file through the complete pipeline.
@@ -85,6 +87,7 @@ class DocumentProcessor:
             # Create document record
             document = Document(
                 id=document_id,
+                tenant_id=tenant_id,  # Add tenant isolation
                 filename=f"{document_id}_{filename}",
                 original_filename=filename,
                 file_path=str(file_path),
@@ -100,7 +103,7 @@ class DocumentProcessor:
             
             # Process document asynchronously
             asyncio.create_task(
-                self._process_document_async(document_id, db_session)
+                self._process_document_async(document_id)
             )
             
             logger.info(f"✅ Document uploaded successfully: {document_id}")
@@ -200,62 +203,50 @@ class DocumentProcessor:
         logger.debug(f"💾 File saved: {file_path}")
         return file_path
     
-    async def _process_document_async(self, document_id: str, db_session: AsyncSession):
-        """
-        Process document asynchronously (extract text, chunk, embed).
-        
-        Args:
-            document_id: Document ID to process
-            db_session: Database session
-        """
+    async def _process_document_async(self, document_id: str) -> None:
+        """Process document asynchronously (extract text, chunk, embed)."""
+        document = None
         try:
-            # Get document from database
-            document = await db_session.get(Document, document_id)
-            if not document:
-                raise DocumentProcessingError(f"Document not found: {document_id}")
-            
-            # Mark processing started
-            document.mark_processing_started()
-            await db_session.commit()
-            
-            logger.info(f"🔄 Processing document: {document.original_filename}")
-            
-            # Extract text
-            text_content, metadata = await self._extract_text(document)
-            
-            # Update document with metadata
-            self._update_document_metadata(document, text_content, metadata)
-            
-            # Create chunks
-            chunks = await self._create_chunks(document, text_content)
-            
-            # Generate embeddings
-            embeddings = await self._generate_embeddings(chunks)
-            
-            # Store in vector database
-            await self._store_vectors(document, chunks, embeddings)
-            
-            # Save chunks to database
-            await self._save_chunks(document, chunks, db_session)
-            
-            # Mark processing completed
-            document.mark_processing_completed(
-                chunk_count=len(chunks),
-                vector_count=len(embeddings)
-            )
-            
-            await db_session.commit()
-            
-            logger.info(f"✅ Document processing completed: {document_id}")
-            
+            async with AsyncSessionLocal() as db_session:
+                try:
+                    document = await db_session.get(Document, document_id)
+                    if not document:
+                        raise DocumentProcessingError(f"Document not found: {document_id}")
+
+                    document.mark_processing_started()
+                    await db_session.commit()
+                    await db_session.refresh(document)
+
+                    logger.info(f"🔄 Processing document: {document.original_filename}")
+
+                    text_content, metadata = await self._extract_text(document)
+                    self._update_document_metadata(document, text_content, metadata)
+
+                    chunks = await self._create_chunks(document, text_content)
+                    embeddings = await self._generate_embeddings(chunks)
+
+                    await self._store_vectors(document, chunks, embeddings)
+                    await self._save_chunks(document, chunks, db_session)
+
+                    document.mark_processing_completed(
+                        chunk_count=len(chunks),
+                        vector_count=len(embeddings)
+                    )
+                    await db_session.commit()
+                except Exception:
+                    await db_session.rollback()
+                    raise
         except Exception as e:
             logger.error(f"❌ Document processing failed: {str(e)}")
-            
-            # Mark processing failed
-            if document:
-                document.mark_processing_failed(str(e))
-                await db_session.commit()
-    
+            try:
+                async with AsyncSessionLocal() as failure_session:
+                    doc = await failure_session.get(Document, document_id)
+                    if doc:
+                        doc.mark_processing_failed(str(e))
+                        await failure_session.commit()
+            except Exception as inner_error:
+                logger.error(f"❌ Failed to update document status after error: {inner_error}")
+
     async def _extract_text(self, document: Document) -> Tuple[str, Dict[str, Any]]:
         """
         Extract text content from document file.
@@ -327,17 +318,17 @@ class DocumentProcessor:
         """Extract text from DOCX file."""
         loader = UnstructuredWordDocumentLoader(str(file_path))
         documents = loader.load()
-        
+
         text_content = "\n\n".join([doc.page_content for doc in documents])
-        
+
         metadata = {
             "total_pages": 1,  # DOCX doesn't have clear page breaks
             "total_characters": len(text_content),
             "total_words": len(text_content.split()),
         }
-        
+
         return text_content, metadata
-    
+
     async def _extract_md_text(self, file_path: Path) -> Tuple[str, Dict[str, Any]]:
         """Extract text from Markdown file."""
         async with aiofiles.open(file_path, 'r', encoding='utf-8') as f:
@@ -455,7 +446,8 @@ class DocumentProcessor:
             document_id=document.id,
             chunks=chunks,
             embeddings=embeddings,
-            metadata=metadata_list
+            metadata=metadata_list,
+            tenant_id=document.tenant_id
         )
 
         logger.info(f"✅ Stored vectors for document {document.id}")
@@ -472,6 +464,7 @@ class DocumentProcessor:
         for i, (chunk_text, chunk_metadata) in enumerate(chunks_with_metadata):
             chunk = DocumentChunk(
                 id=str(uuid4()),
+                tenant_id=document.tenant_id,  # Add tenant isolation
                 document_id=document.id,
                 chunk_index=i,
                 content=chunk_text,
@@ -500,7 +493,8 @@ class DocumentService:
         file_content: bytes,
         filename: str,
         db_session: AsyncSession,
-        keywords: Optional[str] = None
+        keywords: Optional[str] = None,
+        tenant_id: Optional[str] = None
     ) -> Document:
         """
         Upload and process a new document.
@@ -518,7 +512,8 @@ class DocumentService:
             file_content=file_content,
             filename=filename,
             db_session=db_session,
-            keywords=keywords
+            keywords=keywords,
+            tenant_id=tenant_id
         )
 
     async def get_document(self, document_id: str, db_session: AsyncSession) -> Optional[Document]:
@@ -542,7 +537,7 @@ class DocumentService:
                 return False
 
             # Delete from vector database
-            await self.processor.vector_service.delete_document(document_id)
+            await self.processor.vector_service.delete_document(document_id, tenant_id=document.tenant_id)
 
             # Delete file from disk
             file_path = Path(document.file_path)
@@ -583,7 +578,7 @@ class DocumentService:
 
             # Start reprocessing
             asyncio.create_task(
-                self.processor._process_document_async(document_id, db_session)
+                self.processor._process_document_async(document_id)
             )
 
             logger.info(f"🔄 Document reprocessing started: {document_id}")
@@ -592,3 +587,4 @@ class DocumentService:
         except Exception as e:
             logger.error(f"❌ Failed to start reprocessing for {document_id}: {str(e)}")
             return False
+

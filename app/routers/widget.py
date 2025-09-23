@@ -11,11 +11,15 @@ from fastapi import APIRouter, HTTPException, status, Depends, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from loguru import logger
 import os
 
 from app.config import settings
 from app.core.exceptions import ValidationError
+from app.core.tenant_middleware import optional_tenant
+from app.models.tenant import Tenant
+from app.models.widget_configuration import WidgetConfiguration
 from app.services.chat_service import ChatService
 from app.core.database import get_db
 
@@ -53,7 +57,8 @@ class WidgetConfig(BaseModel):
 @router.post("/chat", response_model=WidgetChatResponse, summary="Widget chat")
 async def widget_chat(
     request: WidgetChatRequest,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    tenant: Optional[Tenant] = Depends(optional_tenant)
 ) -> WidgetChatResponse:
     """
     Process chat message from embedded widget.
@@ -86,7 +91,8 @@ async def widget_chat(
             user_id=None,  # Anonymous widget users
             keywords_filter=None,  # No keyword filtering for widget
             use_history=True,
-            max_context_chunks=3  # Limit context for widget responses
+            max_context_chunks=3,  # Limit context for widget responses
+            tenant_id=tenant.id if tenant else None
         )
 
         # Convert to widget response format
@@ -113,27 +119,60 @@ async def widget_chat(
 
 
 @router.get("/config", response_model=WidgetConfig, summary="Get widget configuration")
-async def get_widget_config() -> WidgetConfig:
+async def get_widget_config(
+    tenant: Optional[Tenant] = Depends(optional_tenant),
+    db: AsyncSession = Depends(get_db),
+) -> WidgetConfig:
     """
     Get widget configuration settings.
-    
-    Returns:
-        WidgetConfig with current settings
+    If a tenant is authenticated via API key, return its active widget configuration
+    (or the most recent active one). Otherwise, return system defaults.
     """
     try:
         logger.info("⚙️ Getting widget configuration")
-        
-        config = WidgetConfig(
+
+        if tenant:
+            # Try active widget config id first
+            if tenant.active_widget_config_id:
+                cfg = await db.get(WidgetConfiguration, tenant.active_widget_config_id)
+                if cfg and cfg.is_active:
+                    return WidgetConfig(
+                        position=cfg.position,
+                        accent_color=cfg.primary_color,
+                        company_name=settings.widget_default_company_name,
+                        assistant_name=settings.widget_default_assistant_name,
+                        welcome_message=cfg.welcome_message or settings.widget_default_welcome_message,
+                        enabled=cfg.is_active,
+                    )
+
+            # Fallback: fetch any active configuration for tenant (most recent)
+            result = await db.execute(
+                select(WidgetConfiguration).where(
+                    WidgetConfiguration.tenant_id == tenant.id,
+                    WidgetConfiguration.is_active == True,
+                )
+            )
+            cfg = result.scalars().first()
+            if cfg:
+                return WidgetConfig(
+                    position=cfg.position,
+                    accent_color=cfg.primary_color,
+                    company_name=settings.widget_default_company_name,
+                    assistant_name=settings.widget_default_assistant_name,
+                    welcome_message=cfg.welcome_message or settings.widget_default_welcome_message,
+                    enabled=cfg.is_active,
+                )
+
+        # System defaults
+        return WidgetConfig(
             position=settings.widget_default_position,
             accent_color=settings.widget_default_accent_color,
             company_name=settings.widget_default_company_name,
             assistant_name=settings.widget_default_assistant_name,
             welcome_message=settings.widget_default_welcome_message,
-            enabled=True
+            enabled=True,
         )
-        
-        return config
-        
+
     except Exception as e:
         logger.error(f"❌ Failed to get widget configuration: {str(e)}")
         raise HTTPException(
@@ -267,4 +306,40 @@ async def serve_widget_js() -> Response:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to serve widget JavaScript"
+        )
+
+
+@router.get("/demo.html")
+async def serve_widget_demo():
+    """
+    Serve the widget demo HTML file.
+
+    Returns:
+        FileResponse: Widget demo HTML file
+    """
+    try:
+        # Get the widget dist directory
+        widget_dist_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "..", "widget", "dist")
+        demo_file_path = os.path.join(widget_dist_path, "demo.html")
+
+        # Check if file exists
+        if os.path.exists(demo_file_path):
+            logger.info(f"📄 Serving widget demo from: {demo_file_path}")
+            return FileResponse(
+                path=demo_file_path,
+                media_type="text/html",
+                headers={"Cache-Control": "public, max-age=3600"}
+            )
+        else:
+            logger.warning(f"⚠️ Widget demo file not found at: {demo_file_path}")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Widget demo file not found"
+            )
+
+    except Exception as e:
+        logger.error(f"❌ Failed to serve widget demo: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to serve widget demo"
         )
